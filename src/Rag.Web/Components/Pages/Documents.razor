@@ -1,0 +1,209 @@
+@page "/documents"
+@inject RagApiClient Api
+
+<header class="page-header">
+    <div>
+        <h1>Knowledge Base</h1>
+        <p class="subtitle">Upload files (.txt, .md, .html, .pdf, .docx, .json, .csv) or paste raw text to chunk, embed, and index.</p>
+    </div>
+    <button class="btn btn-ghost" @onclick="LoadDocumentsAsync">Refresh</button>
+</header>
+
+@if (!string.IsNullOrEmpty(_statusMessage))
+{
+    <div class="alert @(_statusIsError ? "alert-error" : "alert-success")">@_statusMessage</div>
+}
+
+<div class="two-col-grid">
+    <section class="card">
+        <h3>Upload Document File</h3>
+        <label class="field">
+            <span>Tenant ID</span>
+            <input type="text" @bind="_uploadTenant" placeholder="default" />
+        </label>
+        <label class="field">
+            <span>Select file (max 25 MB)</span>
+            <InputFile OnChange="HandleFileUploadAsync" disabled="@_isBusy" />
+        </label>
+        <p class="muted">Duplicates are automatically skipped via SHA-256 content hashing.</p>
+    </section>
+
+    <section class="card">
+        <h3>Ingest Raw Text / Markdown</h3>
+        <label class="field">
+            <span>Title</span>
+            <input type="text" @bind="_textTitle" placeholder="e.g. Service Architecture Notes" />
+        </label>
+        <label class="field">
+            <span>Source identifier (optional)</span>
+            <input type="text" @bind="_textSource" placeholder="e.g. architecture.md" />
+        </label>
+        <label class="field">
+            <span>Content</span>
+            <textarea rows="5" @bind="_textContent" placeholder="Paste markdown or plain text content here..."></textarea>
+        </label>
+        <button class="btn btn-primary" @onclick="IngestTextAsync" disabled="@(_isBusy || string.IsNullOrWhiteSpace(_textContent) || string.IsNullOrWhiteSpace(_textTitle))">
+            @(_isBusy ? "Indexing..." : "Index Text")
+        </button>
+    </section>
+</div>
+
+<section class="card table-card">
+    <div class="table-header">
+        <h3>Indexed Documents (@_documents.Count)</h3>
+        <input class="search-inline" type="text" placeholder="Filter by tenant..." @bind="_filterTenant" @bind:after="LoadDocumentsAsync" />
+    </div>
+
+    @if (_documents.Count == 0)
+    {
+        <p class="muted">No documents indexed yet. Upload a file or run <code>scripts/seed-sample-docs.ps1</code>.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Source</th>
+                        <th>Tenant</th>
+                        <th>Chunks</th>
+                        <th>Size</th>
+                        <th>Ingested</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var doc in _documents)
+                    {
+                        <tr>
+                            <td><strong>@doc.Title</strong></td>
+                            <td class="mono">@doc.Source</td>
+                            <td><span class="pill">@doc.TenantId</span></td>
+                            <td>@doc.ChunkCount</td>
+                            <td>@FormatBytes(doc.SizeBytes)</td>
+                            <td>@doc.IngestedAt.ToLocalTime().ToString("g")</td>
+                            <td>
+                                <button class="btn btn-danger-ghost" @onclick="() => DeleteAsync(doc)">Delete</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<DocumentRecord> _documents = [];
+    private string _uploadTenant = "default";
+    private string _filterTenant = string.Empty;
+    private string _textTitle = string.Empty;
+    private string _textSource = string.Empty;
+    private string _textContent = string.Empty;
+    private string? _statusMessage;
+    private bool _statusIsError;
+    private bool _isBusy;
+
+    protected override async Task OnInitializedAsync() => await LoadDocumentsAsync();
+
+    private async Task LoadDocumentsAsync()
+    {
+        try
+        {
+            _documents = await Api.ListDocumentsAsync(string.IsNullOrWhiteSpace(_filterTenant) ? null : _filterTenant.Trim());
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Failed to load documents: {ex.Message}", isError: true);
+        }
+    }
+
+    private async Task HandleFileUploadAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        _isBusy = true;
+        _statusMessage = null;
+        try
+        {
+            await using var stream = file.OpenReadStream(maxAllowedSize: 25 * 1024 * 1024);
+            var res = await Api.UploadFileAsync(stream, file.Name, file.ContentType, tenantId: _uploadTenant);
+            if (res is not null)
+            {
+                var verb = res.SkippedAsDuplicate ? "Skipped unchanged" : "Indexed";
+                SetStatus($"{verb} '{res.Document.Title}' ({res.Document.ChunkCount} chunks, {res.DurationMs:F0}ms).", isError: false);
+                await LoadDocumentsAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Upload failed: {ex.Message}", isError: true);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task IngestTextAsync()
+    {
+        _isBusy = true;
+        _statusMessage = null;
+        try
+        {
+            var req = new IngestTextRequest
+            {
+                Title = _textTitle.Trim(),
+                Source = string.IsNullOrWhiteSpace(_textSource) ? $"{_textTitle.Trim()}.md" : _textSource.Trim(),
+                Content = _textContent,
+                ContentType = "text/markdown",
+                TenantId = string.IsNullOrWhiteSpace(_uploadTenant) ? "default" : _uploadTenant.Trim()
+            };
+
+            var res = await Api.IngestTextAsync(req);
+            if (res is not null)
+            {
+                SetStatus($"Indexed '{res.Document.Title}' ({res.Document.ChunkCount} chunks, {res.DurationMs:F0}ms).", isError: false);
+                _textTitle = string.Empty;
+                _textSource = string.Empty;
+                _textContent = string.Empty;
+                await LoadDocumentsAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Ingestion failed: {ex.Message}", isError: true);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task DeleteAsync(DocumentRecord doc)
+    {
+        try
+        {
+            await Api.DeleteDocumentAsync(doc.Id, doc.TenantId);
+            SetStatus($"Deleted '{doc.Title}'.", isError: false);
+            await LoadDocumentsAsync();
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Delete failed: {ex.Message}", isError: true);
+        }
+    }
+
+    private void SetStatus(string msg, bool isError)
+    {
+        _statusMessage = msg;
+        _statusIsError = isError;
+    }
+
+    private static string FormatBytes(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:F1} KB",
+        _ => $"{bytes / (1024.0 * 1024.0):F2} MB"
+    };
+}

@@ -1,0 +1,25 @@
+## .NET build outputs
+bin/
+obj/
+*.user
+*.suo
+*.cache
+.vs/
+.vscode/
+.idea/
+TestResults/
+coverage/
+
+## Secrets & local configuration
+.env
+*.local.json
+appsettings.Local.json
+appsettings.*.local.json
+
+## Local vector store snapshots & uploads
+data/
+*.ragstore.json
+
+## OS files
+.DS_Store
+Thumbs.db

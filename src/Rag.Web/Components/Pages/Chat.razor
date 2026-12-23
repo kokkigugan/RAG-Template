@@ -1,0 +1,250 @@
+@page "/"
+@inject RagApiClient Api
+
+<div class="page-grid chat-layout">
+    <section class="chat-panel">
+        <header class="page-header">
+            <div>
+                <h1>Grounded Chat</h1>
+                <p class="subtitle">Streaming Q&amp;A with hybrid retrieval, MMR diversity reranking, and inline citations.</p>
+            </div>
+            <div class="header-actions">
+                <button class="btn btn-ghost" @onclick="ClearChat" disabled="@_isStreaming">Clear</button>
+            </div>
+        </header>
+
+        <div class="chat-messages">
+            @if (_messages.Count == 0)
+            {
+                <div class="empty-chat">
+                    <div class="empty-icon">◈</div>
+                    <h2>Ask your knowledge base</h2>
+                    <p>Upload documents in <a href="/documents">Knowledge Base</a> or try a starter prompt once sample docs are indexed.</p>
+                    <div class="prompt-chips">
+                        <button class="chip" @onclick='() => UsePrompt("How does hybrid retrieval combine vector and keyword search?")'>How does hybrid retrieval work?</button>
+                        <button class="chip" @onclick='() => UsePrompt("How do I switch from InMemory to Qdrant or PgVector?")'>Switch vector stores?</button>
+                        <button class="chip" @onclick='() => UsePrompt("What evaluation metrics does Rag.Eval measure?")'>Evaluation metrics?</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                @foreach (var msg in _messages)
+                {
+                    <article class="msg @(msg.IsUser ? "msg-user" : "msg-assistant")">
+                        <div class="msg-role">@(msg.IsUser ? "You" : "Assistant")</div>
+                        <div class="msg-body">
+                            @if (string.IsNullOrEmpty(msg.Content) && _isStreaming && !msg.IsUser)
+                            {
+                                <span class="typing-indicator">Retrieving context &amp; generating answer...</span>
+                            }
+                            else
+                            {
+                                @msg.Content
+                            }
+                        </div>
+
+                        @if (!msg.IsUser && msg.Citations.Count > 0)
+                        {
+                            <div class="citation-strip">
+                                @foreach (var c in msg.Citations)
+                                {
+                                    <button class="citation-badge @(SelectedCitation?.ChunkId == c.ChunkId ? "active" : "")"
+                                            @onclick="() => SelectCitation(c)">
+                                        [@c.Index] @c.DocumentTitle
+                                    </button>
+                                }
+                            </div>
+                        }
+
+                        @if (!msg.IsUser && msg.Metrics is not null)
+                        {
+                            <div class="metrics-bar">
+                                <span>Retrieval: <strong>@msg.Metrics.RetrievalMs.ToString("F0")ms</strong></span>
+                                <span>Generation: <strong>@msg.Metrics.GenerationMs.ToString("F0")ms</strong></span>
+                                <span>Chunks: <strong>@msg.Metrics.RetrievedChunkCount</strong></span>
+                                @if (msg.Metrics.InputTokens.HasValue)
+                                {
+                                    <span>Tokens: <strong>@msg.Metrics.InputTokens / @msg.Metrics.OutputTokens</strong></span>
+                                }
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrEmpty(msg.Error))
+                        {
+                            <div class="alert alert-error">@msg.Error</div>
+                        }
+                    </article>
+                }
+            }
+        </div>
+
+        <form class="chat-composer" @onsubmit="SendAsync">
+            <input class="composer-input"
+                   type="text"
+                   placeholder="Ask a question grounded in your indexed documents..."
+                   @bind="_input"
+                   @bind:event="oninput"
+                   disabled="@_isStreaming" />
+            <button class="btn btn-primary" type="submit" disabled="@(_isStreaming || string.IsNullOrWhiteSpace(_input))">
+                @(_isStreaming ? "Streaming..." : "Send")
+            </button>
+        </form>
+    </section>
+
+    <aside class="inspector-panel">
+        <div class="card">
+            <h3>Retrieval Settings</h3>
+            <label class="field">
+                <span>Top K (chunks)</span>
+                <input type="number" min="1" max="20" @bind="_topK" />
+            </label>
+            <label class="field">
+                <span>Min Score (@_minScore.ToString("F2"))</span>
+                <input type="range" min="0" max="1" step="0.05" @bind="_minScore" />
+            </label>
+            <label class="field">
+                <span>Tenant ID</span>
+                <input type="text" @bind="_tenantId" placeholder="default (or blank for all)" />
+            </label>
+            <label class="toggle">
+                <input type="checkbox" @bind="_useHybrid" />
+                <span>Hybrid Search (Vector + BM25 RRF)</span>
+            </label>
+            <label class="toggle">
+                <input type="checkbox" @bind="_useMmr" />
+                <span>MMR Diversity Reranking</span>
+            </label>
+        </div>
+
+        <div class="card source-viewer">
+            <h3>Source Inspector</h3>
+            @if (SelectedCitation is null)
+            {
+                <p class="muted">Click any citation badge <code>[1]</code> beneath an answer to inspect the retrieved passage, score, and metadata.</p>
+            }
+            else
+            {
+                <div class="source-meta">
+                    <span class="pill">[@SelectedCitation.Index] @SelectedCitation.Mode</span>
+                    <span class="pill pill-score">Score @SelectedCitation.Score.ToString("F3")</span>
+                </div>
+                <div class="source-title">@SelectedCitation.DocumentTitle</div>
+                <div class="source-sub">
+                    @SelectedCitation.Source
+                    @if (SelectedCitation.PageNumber.HasValue)
+                    {
+                        <span> · Page @SelectedCitation.PageNumber</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(SelectedCitation.HeadingPath))
+                    {
+                        <span> · @SelectedCitation.HeadingPath</span>
+                    }
+                </div>
+                <blockquote class="source-snippet">@SelectedCitation.Snippet</blockquote>
+            }
+        </div>
+    </aside>
+</div>
+
+@code {
+    private readonly List<ChatMessageVm> _messages = [];
+    private string _input = string.Empty;
+    private bool _isStreaming;
+    private int _topK = 5;
+    private float _minScore;
+    private string _tenantId = string.Empty;
+    private bool _useHybrid = true;
+    private bool _useMmr = true;
+    private Citation? SelectedCitation;
+
+    private async Task UsePrompt(string prompt)
+    {
+        _input = prompt;
+        await SendAsync();
+    }
+
+    private void ClearChat()
+    {
+        _messages.Clear();
+        SelectedCitation = null;
+    }
+
+    private void SelectCitation(Citation citation) => SelectedCitation = citation;
+
+    private async Task SendAsync()
+    {
+        var question = _input.Trim();
+        if (string.IsNullOrEmpty(question) || _isStreaming)
+        {
+            return;
+        }
+
+        _input = string.Empty;
+        _isStreaming = true;
+
+        var history = _messages
+            .Where(m => !string.IsNullOrWhiteSpace(m.Content) && string.IsNullOrEmpty(m.Error))
+            .Select(m => new ConversationTurn(m.IsUser ? "user" : "assistant", m.Content))
+            .ToList();
+
+        _messages.Add(new ChatMessageVm { IsUser = true, Content = question });
+        var assistantMsg = new ChatMessageVm { IsUser = false, Content = string.Empty };
+        _messages.Add(assistantMsg);
+
+        try
+        {
+            var query = new RagQuery
+            {
+                Question = question,
+                History = history,
+                Search = new SearchOptions
+                {
+                    TopK = _topK,
+                    MinScore = _minScore,
+                    TenantId = string.IsNullOrWhiteSpace(_tenantId) ? null : _tenantId.Trim(),
+                    UseHybridSearch = _useHybrid,
+                    UseMmrReranking = _useMmr
+                }
+            };
+
+            await foreach (var evt in Api.StreamChatAsync(query))
+            {
+                switch (evt.Type)
+                {
+                    case "citations" when evt.Citations is not null:
+                        assistantMsg.Citations = evt.Citations.ToList();
+                        SelectedCitation ??= assistantMsg.Citations.FirstOrDefault();
+                        break;
+                    case "delta" when evt.Delta is not null:
+                        assistantMsg.Content += evt.Delta;
+                        break;
+                    case "completed":
+                        assistantMsg.Metrics = evt.Metrics;
+                        break;
+                    case "error":
+                        assistantMsg.Error = evt.Error;
+                        break;
+                }
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (Exception ex)
+        {
+            assistantMsg.Error = ex.Message;
+        }
+        finally
+        {
+            _isStreaming = false;
+        }
+    }
+
+    private sealed class ChatMessageVm
+    {
+        public bool IsUser { get; init; }
+        public string Content { get; set; } = string.Empty;
+        public List<Citation> Citations { get; set; } = [];
+        public RagMetrics? Metrics { get; set; }
+        public string? Error { get; set; }
+    }
+}

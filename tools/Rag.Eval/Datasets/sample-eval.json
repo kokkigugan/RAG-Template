@@ -1,0 +1,30 @@
+[
+  {
+    "id": "eval-001",
+    "question": "How does the RAG template combine vector search and keyword search?",
+    "expectedSources": ["rag-architecture.md"],
+    "expectedTerms": ["reciprocal rank fusion", "rrf", "bm25", "vector"],
+    "topK": 5
+  },
+  {
+    "id": "eval-002",
+    "question": "Which vector store providers are supported out of the box?",
+    "expectedSources": ["rag-architecture.md", "onboarding-guide.md"],
+    "expectedTerms": ["inmemory", "qdrant", "pgvector"],
+    "topK": 5
+  },
+  {
+    "id": "eval-003",
+    "question": "Which local LLM models should I pull in Ollama to run this starter kit locally?",
+    "expectedSources": ["onboarding-guide.md"],
+    "expectedTerms": ["llama3.2", "nomic-embed-text", "ollama"],
+    "topK": 5
+  },
+  {
+    "id": "eval-004",
+    "question": "How does the ingestion pipeline avoid re-embedding unchanged documents?",
+    "expectedSources": ["rag-architecture.md"],
+    "expectedTerms": ["sha-256", "hash", "deduplication"],
+    "topK": 5
+  }
+]

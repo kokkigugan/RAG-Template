@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "RAG Template Team",
+  "classifications": [
+    "AI",
+    "RAG",
+    "LocalLLM",
+    "Ollama",
+    "WebAPI",
+    "Blazor"
+  ],
+  "identity": "Reusable.Rag.DotNet.Platform",
+  "name": ".NET 11 Local RAG Platform Starter Kit",
+  "shortName": "rag-dotnet",
+  "sourceName": "Rag",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "solution"
+  },
+  "symbols": {
+    "AiProvider": {
+      "type": "parameter",
+      "description": "Default AI provider (Ollama for local LLM or OpenAI-compatible endpoint).",
+      "datatype": "choice",
+      "defaultValue": "Ollama",
+      "choices": [
+        { "choice": "Ollama", "description": "Local LLM via Ollama (no API key required)" },
+        { "choice": "OpenAI", "description": "OpenAI or OpenAI-compatible local server (LM Studio, vLLM, llama.cpp)" }
+      ],
+      "replaces": "\"Provider\": \"Ollama\""
+    },
+    "VectorStore": {
+      "type": "parameter",
+      "description": "Default vector store provider.",
+      "datatype": "choice",
+      "defaultValue": "InMemory",
+      "choices": [
+        { "choice": "InMemory", "description": "Zero-setup in-memory store with optional JSON snapshot persistence" },
+        { "choice": "Qdrant", "description": "Production Qdrant gRPC vector database" },
+        { "choice": "PgVector", "description": "PostgreSQL with pgvector HNSW + tsvector full-text hybrid search" }
+      ]
+    },
+    "IncludeBlazorUi": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "true",
+      "description": "Include the Blazor Web App chat, knowledge base, and retrieval inspector UI."
+    },
+    "IncludeEval": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "true",
+      "description": "Include the Rag.Eval CLI evaluation harness and sample dataset."
+    }
+  },
+  "sources": [
+    {
+      "modifiers": [
+        {
+          "exclude": [
+            "**/bin/**",
+            "**/obj/**",
+            ".git/**",
+            "data/**",
+            ".env"
+          ]
+        },
+        {
+          "condition": "(!IncludeBlazorUi)",
+          "exclude": [
+            "src/Rag.Web/**"
+          ]
+        },
+        {
+          "condition": "(!IncludeEval)",
+          "exclude": [
+            "tools/Rag.Eval/**"
+          ]
+        }
+      ]
+    }
+  ]
+}

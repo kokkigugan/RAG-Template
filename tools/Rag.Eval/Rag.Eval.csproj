@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Rag.Core\Rag.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Datasets\sample-eval.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

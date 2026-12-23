@@ -1,0 +1,99 @@
+@page "/playground"
+@inject RagApiClient Api
+
+<header class="page-header">
+    <div>
+        <h1>Retrieval Inspector</h1>
+        <p class="subtitle">Debug retrieval quality directly without LLM generation — inspect RRF fusion, vector cosine, keyword BM25, and MMR diversity.</p>
+    </div>
+</header>
+
+<section class="card">
+    <form class="playground-form" @onsubmit="RunSearchAsync">
+        <input class="composer-input" type="text" placeholder="Enter a test search query..." @bind="_query" />
+        <input class="num-input" type="number" min="1" max="20" @bind="_topK" title="Top K" />
+        <label class="toggle inline">
+            <input type="checkbox" @bind="_useHybrid" />
+            <span>Hybrid</span>
+        </label>
+        <label class="toggle inline">
+            <input type="checkbox" @bind="_useMmr" />
+            <span>MMR</span>
+        </label>
+        <button class="btn btn-primary" type="submit" disabled="@(_isBusy || string.IsNullOrWhiteSpace(_query))">
+            @(_isBusy ? "Searching..." : "Search")
+        </button>
+    </form>
+</section>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+
+@if (_results is not null)
+{
+    <div class="results-header">Returned <strong>@_results.Count</strong> chunk(s) for “@_results.Query”</div>
+    <div class="hits-list">
+        @foreach (var hit in _results.Results)
+        {
+            <article class="card hit-card">
+                <div class="hit-top">
+                    <div>
+                        <span class="pill">@hit.Mode</span>
+                        <strong class="hit-title">@hit.DocumentTitle</strong>
+                        <span class="mono muted">@hit.Source (chunk #@hit.ChunkIndex)</span>
+                    </div>
+                    <div class="score-pills">
+                        <span class="pill pill-score">Score @hit.Score.ToString("F3")</span>
+                        @if (hit.VectorScore.HasValue)
+                        {
+                            <span class="pill">Vec @hit.VectorScore.Value.ToString("F3")</span>
+                        }
+                        @if (hit.KeywordScore.HasValue)
+                        {
+                            <span class="pill">KW @hit.KeywordScore.Value.ToString("F3")</span>
+                        }
+                    </div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(hit.HeadingPath))
+                {
+                    <div class="hit-path">Section: @hit.HeadingPath</div>
+                }
+                <pre class="hit-content">@hit.Content</pre>
+            </article>
+        }
+    </div>
+}
+
+@code {
+    private string _query = string.Empty;
+    private int _topK = 5;
+    private bool _useHybrid = true;
+    private bool _useMmr = true;
+    private bool _isBusy;
+    private string? _error;
+    private SearchApiDto? _results;
+
+    private async Task RunSearchAsync()
+    {
+        _isBusy = true;
+        _error = null;
+        try
+        {
+            _results = await Api.SearchAsync(new SearchRequestDto(
+                Query: _query.Trim(),
+                TopK: _topK,
+                UseHybridSearch: _useHybrid,
+                UseMmrReranking: _useMmr));
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+}

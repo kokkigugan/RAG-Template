@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Rag.Core/Rag.Core.csproj" />
+    <Project Path="src/Rag.Providers.Ollama/Rag.Providers.Ollama.csproj" />
+    <Project Path="src/Rag.Providers.OpenAI/Rag.Providers.OpenAI.csproj" />
+    <Project Path="src/Rag.VectorStores.InMemory/Rag.VectorStores.InMemory.csproj" />
+    <Project Path="src/Rag.VectorStores.Qdrant/Rag.VectorStores.Qdrant.csproj" />
+    <Project Path="src/Rag.VectorStores.PgVector/Rag.VectorStores.PgVector.csproj" />
+    <Project Path="src/Rag.Api/Rag.Api.csproj" />
+    <Project Path="src/Rag.Web/Rag.Web.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Rag.Eval/Rag.Eval.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Rag.Core.Tests/Rag.Core.Tests.csproj" />
+  </Folder>
+</Solution>

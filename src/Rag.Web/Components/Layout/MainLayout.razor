@@ -1,0 +1,69 @@
+@inherits LayoutComponentBase
+@inject RagApiClient Api
+
+<div class="app-shell">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">R</div>
+            <div>
+                <div class="brand-title">RAG Studio</div>
+                <div class="brand-subtitle">.NET 11 Platform Kit</div>
+            </div>
+        </div>
+
+        <nav class="nav-list">
+            <NavLink class="nav-item" href="/" Match="NavLinkMatch.All">
+                <span class="nav-icon">◈</span>
+                <span>Chat Assistant</span>
+            </NavLink>
+            <NavLink class="nav-item" href="/documents">
+                <span class="nav-icon">◫</span>
+                <span>Knowledge Base</span>
+            </NavLink>
+            <NavLink class="nav-item" href="/playground">
+                <span class="nav-icon">◎</span>
+                <span>Retrieval Inspector</span>
+            </NavLink>
+        </nav>
+
+        <div class="sidebar-footer">
+            @if (_info is null)
+            {
+                <div class="status-card status-warn">
+                    <div class="status-dot"></div>
+                    <div>
+                        <div class="status-title">API Offline</div>
+                        <div class="status-meta">Start Rag.Api on :5080</div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="status-card @(_info.VectorStoreHealthy && _info.ProviderConfigured ? "status-ok" : "status-warn")">
+                    <div class="status-dot"></div>
+                    <div>
+                        <div class="status-title">@_info.AiProvider · @_info.VectorStore</div>
+                        <div class="status-meta">@_info.ChatModel · @_info.IndexedDocuments docs</div>
+                    </div>
+                </div>
+                @if (!_info.ProviderConfigured)
+                {
+                    <div class="status-hint">Set <code>OpenAI:ApiKey</code> or <code>OpenAI:Endpoint</code> (or switch <code>AI:Provider</code> to <code>Ollama</code>).</div>
+                }
+            }
+        </div>
+    </aside>
+
+    <main class="main-content">
+        @Body
+    </main>
+</div>
+
+@code {
+    private SystemInfoDto? _info;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _info = await Api.GetSystemInfoAsync();
+    }
+}

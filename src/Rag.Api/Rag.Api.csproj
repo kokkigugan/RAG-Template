@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\Rag.Core\Rag.Core.csproj" />
+    <ProjectReference Include="..\Rag.Providers.Ollama\Rag.Providers.Ollama.csproj" />
+    <ProjectReference Include="..\Rag.Providers.OpenAI\Rag.Providers.OpenAI.csproj" />
+    <ProjectReference Include="..\Rag.VectorStores.InMemory\Rag.VectorStores.InMemory.csproj" />
+    <ProjectReference Include="..\Rag.VectorStores.Qdrant\Rag.VectorStores.Qdrant.csproj" />
+    <ProjectReference Include="..\Rag.VectorStores.PgVector\Rag.VectorStores.PgVector.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+  </ItemGroup>
+</Project>
